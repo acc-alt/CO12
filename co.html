@@ -1,0 +1,606 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 永續森林碳排查系統</title>
+    <!-- 引入 Tailwind CSS 與 Chart.js -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --forest-bg: #f7fee7;
+            --grass-green: #4ade80;
+            --deep-forest: #14532d;
+            --soil-brown: #78350f;
+            --earth-yellow: #fef3c7;
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", "微軟正黑體", sans-serif;
+            background-color: var(--forest-bg);
+            overflow-x: hidden;
+            position: relative;
+            min-height: 100vh;
+            color: var(--deep-forest);
+        }
+
+        /* 小樹苗上下跳動動畫 */
+        @keyframes tree-jump {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-15px) scale(1.1, 0.9); }
+            70% { transform: translateY(0) scale(0.9, 1.1); }
+        }
+        .bouncing-tree {
+            display: inline-block;
+            animation: tree-jump 2s infinite ease-in-out;
+        }
+
+        /* 漂浮雲朵裝飾 */
+        .cloud {
+            position: absolute;
+            background: white;
+            border-radius: 50px;
+            z-index: -1;
+            opacity: 0.7;
+            animation: float 45s infinite linear;
+        }
+        .cloud::after, .cloud::before {
+            content: '';
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+        }
+        .c1 { width: 140px; height: 50px; top: 15%; left: -200px; }
+        .c1::after { width: 70px; height: 70px; top: -35px; left: 25px; }
+        .c1::before { width: 60px; height: 60px; top: -25px; left: 70px; }
+        
+        @keyframes float {
+            from { transform: translateX(-200px); }
+            to { transform: translateX(calc(100vw + 200px)); }
+        }
+
+        /* 可愛卡片樣式 */
+        .card {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(8px);
+            border-radius: 32px;
+            border: 5px solid #d9f99d;
+            box-shadow: 0 12px 0px #bef264;
+            transition: transform 0.2s;
+        }
+
+        /* 森林系按鈕 */
+        .btn-cute {
+            background: linear-gradient(135deg, #84cc16, #22c55e);
+            color: white;
+            padding: 16px;
+            border-radius: 24px;
+            font-weight: 800;
+            box-shadow: 0 8px 0 #166534;
+            transition: all 0.1s;
+            cursor: pointer;
+            border: 2px solid #ecfccb;
+        }
+        .btn-cute:active { transform: translateY(6px); box-shadow: 0 2px 0 #166534; }
+
+        /* 種花動畫效果 */
+        .planted-flower {
+            position: absolute;
+            font-size: 28px;
+            pointer-events: none;
+            z-index: 50;
+            animation: bloom 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        @keyframes bloom {
+            0% { transform: scale(0) translateY(20px); opacity: 0; }
+            50% { transform: scale(1.3); opacity: 1; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+
+        #loader {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(247, 254, 231, 0.9);
+            z-index: 1000;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-10">
+
+    <!-- 雲端森林載入動畫 -->
+    <div id="loader">
+        <div class="text-7xl bouncing-tree">🌱</div>
+        <p class="font-bold text-green-800 mt-6 text-xl" id="loaderText">森林管家正在搬運資料...</p>
+    </div>
+
+    <div class="cloud c1"></div>
+    
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-12">
+            <div class="inline-block relative">
+                <span class="text-6xl bouncing-tree mr-4">🌲</span>
+                <h1 class="text-4xl md:text-5xl font-black text-green-900 inline-block align-middle" style="text-shadow: 2px 2px 0 #fff;">
+                    永續森林：碳排查日誌
+                </h1>
+                <span class="text-6xl bouncing-tree ml-4" style="animation-delay: 0.3s">🌳</span>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10">
+            <!-- 填寫區域 -->
+            <div class="lg:col-span-4 space-y-8">
+                <div class="card p-8">
+                    <h2 id="formTitle" class="text-2xl font-black text-green-900 mb-8 flex items-center">
+                        <span id="formIcon" class="text-3xl mr-3">✍️</span> <span id="formText">新數據填寫</span>
+                    </h2>
+                    
+                    <form id="dataForm" class="space-y-6">
+                        <!-- 使用 editId 作為修改指標，避免 Index 錯位問題 -->
+                        <input type="hidden" id="editId" value="">
+                        <div>
+                            <label class="block text-sm font-black text-green-800 ml-2 mb-1">🗓️ 選擇月份</label>
+                            <select id="monthSelect" class="w-full bg-white border-4 border-green-50 p-4 rounded-3xl outline-none appearance-none cursor-pointer shadow-inner"></select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-black text-green-800 ml-2 mb-1">🌲 排查項目</label>
+                            <select id="typeSelect" onchange="syncUnit()" class="w-full bg-white border-4 border-green-50 p-4 rounded-3xl outline-none appearance-none cursor-pointer shadow-inner"></select>
+                        </div>
+                        <div>
+                            <label id="unitLabel" class="block text-sm font-black text-green-800 ml-2 mb-1">🔢 數據數值</label>
+                            <input type="number" id="dataValue" step="0.01" placeholder="輸入數字..." class="w-full bg-white border-4 border-green-50 p-4 rounded-3xl outline-none shadow-inner">
+                        </div>
+                        
+                        <div class="pt-4 space-y-4">
+                            <button type="button" id="saveBtn" onclick="saveData()" class="btn-cute w-full text-2xl">
+                                同步資料並種花 🌼
+                            </button>
+                            <button type="button" id="cancelEditBtn" onclick="resetForm()" class="hidden w-full py-2 text-green-600 font-bold hover:bg-green-50 rounded-xl transition">
+                                ❌ 放棄修改
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 統計數值 -->
+                <div class="card p-8 border-amber-100 shadow-[0_12px_0px_#fde68a]">
+                    <div class="flex items-center mb-2">
+                        <span class="text-3xl mr-2">🌍</span>
+                        <h3 class="font-black text-amber-800">森林累計碳排放</h3>
+                    </div>
+                    <div class="text-4xl font-black text-green-700 tracking-tight" id="totalCo2">0.00 kg</div>
+                    <div class="mt-4 pt-4 border-t border-green-100 flex flex-col gap-1 text-xs font-bold text-green-700">
+                        <div class="flex justify-between"><span>範疇 1 (汽/柴油直接排放):</span><span><span id="scope1Total">0</span> kg</span></div>
+                        <div class="flex justify-between"><span>範疇 2 (外購台電間接排放):</span><span><span id="scope2Total">0</span> kg</span></div>
+                        <div class="flex justify-between"><span>範疇 3 (員工汽機車通勤):</span><span><span id="scope3Total">0</span> kg</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 圖表與列表 -->
+            <div class="lg:col-span-8 space-y-8">
+                <!-- 完整視覺化圖表卡片 -->
+                <div class="card p-8">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-black text-green-900">📊 溫室氣體範疇結構分析 (2026)</h2>
+                        <span class="text-xs font-bold bg-green-100 text-green-800 px-3 py-1 rounded-full">雙軸趨勢圖</span>
+                    </div>
+                    <div class="h-[420px]">
+                        <canvas id="chartCanvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- 觀測日誌清單 -->
+                <div class="card p-8">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+                        <h2 class="text-2xl font-black text-green-900 flex items-center">
+                            <span class="mr-2">📜</span> 森林觀測日誌
+                        </h2>
+                        <button onclick="fetchData()" class="bg-white text-green-700 px-6 py-2 rounded-full font-black text-sm border-4 border-green-100 hover:border-green-300 transition-all active:scale-95 shadow-sm">
+                            🔄 重新同步雲端
+                        </button>
+                    </div>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-green-50 text-green-900">
+                                <tr>
+                                    <th class="p-4 font-black">時間</th>
+                                    <th class="p-4 font-black">分類範疇</th>
+                                    <th class="p-4 font-black">項目名稱</th>
+                                    <th class="p-4 font-black">數值</th>
+                                    <th class="p-4 font-black">碳排放(kg)</th>
+                                    <th class="p-4 font-black text-center">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dataTable" class="divide-y divide-green-50"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 重要：請將此網址替換成您的 Google Apps Script 部署網址（部署必須設定為允許「所有人」存取）
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwaObP145Y_JUax8ecqphamIAjdyCB-iE222844DzNGR-nZ3FbsEw-6bJNMb7MhCeeb/exec"; 
+
+        const EMISSION_TYPES = [
+            { id: 's1_gas', scope: 'Scope 1', name: '移動燃油 (汽油)', coef: 2.36, unit: '公升' },
+            { id: 's1_diesel', scope: 'Scope 1', name: '移動燃油 (柴油)', coef: 2.66, unit: '公升' },
+            { id: 's2_elec', scope: 'Scope 2', name: '外購電力 (台電)', coef: 0.474, unit: '度' },
+            { id: 's3_comm_moto', scope: 'Scope 3', name: '員工通勤 (機車)', coef: 0.05, unit: '公里' },
+            { id: 's3_comm_car', scope: 'Scope 3', name: '員工通勤 (汽車)', coef: 0.15, unit: '公里' }
+        ];
+
+        // 預設實務數據（依據 114 年度用電計算書內 2025 實際統計建立，防止無雲端時畫面空白）
+        const DEFAULT_MOCK_DATA = [
+            { id: 1716100000001, month: "2026-01", scope: "Scope 2", typeName: "外購電力 (台電)", val: 129757, unit: "度", co2: 61504.82 },
+            { id: 1716100000002, month: "2026-01", scope: "Scope 1", typeName: "移動燃油 (柴油)", val: 120, unit: "公升", co2: 319.2 },
+            { id: 1716100000003, month: "2026-01", scope: "Scope 3", typeName: "員工通勤 (機車)", val: 4500, unit: "公里", co2: 225 },
+            { id: 1716100000004, month: "2026-03", scope: "Scope 2", typeName: "外購電力 (台電)", val: 76176, unit: "度", co2: 36107.42 },
+            { id: 1716100000005, month: "2026-03", scope: "Scope 1", typeName: "移動燃油 (汽油)", val: 150, unit: "公升", co2: 354 },
+            { id: 1716100000006, month: "2026-03", scope: "Scope 3", typeName: "員工通勤 (汽車)", val: 2400, unit: "公里", co2: 360 },
+            { id: 1716100000007, month: "2026-05", scope: "Scope 2", typeName: "外購電力 (台電)", val: 88377, unit: "度", co2: 41890.7 },
+            { id: 1716100000008, month: "2026-05", scope: "Scope 1", typeName: "移動燃油 (柴油)", val: 180, unit: "公升", co2: 478.8 },
+            { id: 1716100000009, month: "2026-05", scope: "Scope 3", typeName: "員工通勤 (機車)", val: 4800, unit: "公里", co2: 240 },
+            { id: 1716100000010, month: "2026-07", scope: "Scope 2", typeName: "外購電力 (台電)", val: 127988, unit: "度", co2: 60666.31 },
+            { id: 1716100000011, month: "2026-09", scope: "Scope 2", typeName: "外購電力 (台電)", val: 171714, unit: "度", co2: 81392.44 },
+            { id: 1716100000012, month: "2026-11", scope: "Scope 2", typeName: "外購電力 (台電)", val: 148200, unit: "度", co2: 70246.8 }
+        ];
+
+        let entries = [];
+        let chart;
+
+        // 讀取快取
+        try {
+            const cached = localStorage.getItem('forest_db_cache');
+            if (cached) {
+                entries = JSON.parse(cached);
+            } else {
+                entries = [...DEFAULT_MOCK_DATA];
+                localStorage.setItem('forest_db_cache', JSON.stringify(entries));
+            }
+        } catch (e) {
+            entries = [...DEFAULT_MOCK_DATA];
+        }
+
+        async function init() {
+            const mSelect = document.getElementById('monthSelect');
+            for(let i=1; i<=12; i++) {
+                const val = `2026-${i.toString().padStart(2, '0')}`;
+                mSelect.add(new Option(`2026年 ${i}月`, val));
+            }
+            const tSelect = document.getElementById('typeSelect');
+            EMISSION_TYPES.forEach(t => tSelect.add(new Option(`[${t.scope}] ${t.name}`, t.id)));
+            syncUnit();
+            renderAll();
+            await fetchData();
+        }
+
+        function syncUnit() {
+            const typeId = document.getElementById('typeSelect').value;
+            const type = EMISSION_TYPES.find(t => t.id === typeId);
+            document.getElementById('unitLabel').innerText = `🔢 數據數值 (${type.unit})`;
+        }
+
+        // 讀取 Google Sheets 資料庫
+        async function fetchData() {
+            if (!SCRIPT_URL || SCRIPT_URL.includes("YOUR_GAS") || SCRIPT_URL.includes("YOUR_GAS_WEB_APP_URL_HERE") || SCRIPT_URL.includes("YOUR_GAS_WEB_APP_URL")) {
+                renderAll();
+                return;
+            }
+            showLoader(true, "森林管家正在搬運資料...");
+            try {
+                const res = await fetch(SCRIPT_URL + "?action=read", { method: 'GET', redirect: 'follow' });
+                const data = await res.json();
+                if (Array.isArray(data)) {
+                    entries = data.filter(item => item && item.month);
+                    localStorage.setItem('forest_db_cache', JSON.stringify(entries));
+                }
+            } catch (e) { 
+                console.log("連線失敗，目前使用本地暫存模式運作中 🍃"); 
+            }
+            finally { renderAll(); showLoader(false); }
+        }
+
+        // 儲存、新增、修改資料
+        async function saveData() {
+            const month = document.getElementById('monthSelect').value;
+            const typeId = document.getElementById('typeSelect').value;
+            const val = parseFloat(document.getElementById('dataValue').value);
+            const editId = document.getElementById('editId').value;
+
+            if(isNaN(val)) return alert("請輸入數值");
+
+            const type = EMISSION_TYPES.find(t => t.id === typeId);
+            const co2 = (val * type.coef).toFixed(2);
+            
+            const payload = {
+                month, 
+                scope: type.scope, 
+                typeName: type.name,
+                val, 
+                unit: type.unit, 
+                co2: parseFloat(co2),
+                id: editId ? parseFloat(editId) : Date.now()
+            };
+
+            showLoader(true, "數據傳輸中，請勿關閉視窗...");
+
+            // 樂觀更新 (本地同步寫入快取，不論網路成功與否，100% 留底)
+            if (editId) {
+                const idx = entries.findIndex(e => e.id.toString() === editId.toString());
+                if (idx !== -1) entries[idx] = payload;
+                else entries.push(payload);
+            } else {
+                entries.push(payload);
+            }
+            
+            localStorage.setItem('forest_db_cache', JSON.stringify(entries));
+            renderAll();
+            plantFlower(); 
+            resetForm();
+
+            // 若已設定 GAS，同步寫入試算表
+            if (SCRIPT_URL && !SCRIPT_URL.includes("YOUR_GAS") && !SCRIPT_URL.includes("YOUR_GAS_WEB_APP_URL")) {
+                try {
+                    await fetch(SCRIPT_URL, { 
+                        method: 'POST', 
+                        mode: 'no-cors', 
+                        body: JSON.stringify({ action: 'save', data: payload }) 
+                    });
+                    setTimeout(fetchData, 2000);
+                } catch (e) {
+                    console.error("同步至試算表失敗", e);
+                } finally {
+                    showLoader(false);
+                }
+            } else {
+                showLoader(false);
+            }
+        }
+
+        // 刪除資料功能 (雙向資料庫同步)
+        async function deleteEntry(id) {
+            if (!confirm("確定要將這筆碳數據從森林中抹除嗎？🍂")) return;
+            
+            showLoader(true, "正與雲端資料庫抹除數據...");
+            
+            // 樂觀更新本端快取
+            entries = entries.filter(e => e.id.toString() !== id.toString());
+            localStorage.setItem('forest_db_cache', JSON.stringify(entries));
+            renderAll();
+
+            if (SCRIPT_URL && !SCRIPT_URL.includes("YOUR_GAS") && !SCRIPT_URL.includes("YOUR_GAS_WEB_APP_URL")) {
+                try {
+                    await fetch(SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        body: JSON.stringify({ action: 'delete', id: id })
+                    });
+                    setTimeout(fetchData, 2000);
+                } catch(e) {
+                    console.error("雲端刪除失敗", e);
+                } finally {
+                    showLoader(false);
+                }
+            } else {
+                showLoader(false);
+            }
+        }
+
+        // 修改功能 (使用不變動的實體 ID 找回編輯項目)
+        function editEntry(id) {
+            const item = entries.find(e => e.id.toString() === id.toString());
+            if (!item) return;
+
+            document.getElementById('editId').value = item.id;
+            document.getElementById('monthSelect').value = item.month;
+            const type = EMISSION_TYPES.find(t => t.name === item.typeName);
+            if(type) document.getElementById('typeSelect').value = type.id;
+            document.getElementById('dataValue').value = item.val;
+            
+            document.getElementById('formText').innerText = "正在修改內容";
+            document.getElementById('saveBtn').innerText = "確認修改 ✨";
+            document.getElementById('cancelEditBtn').classList.remove('hidden');
+            syncUnit();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function resetForm() {
+            document.getElementById('editId').value = "";
+            document.getElementById('dataForm').reset();
+            document.getElementById('formText').innerText = "新數據填寫";
+            document.getElementById('saveBtn').innerText = "同步資料並種花 🌼";
+            document.getElementById('cancelEditBtn').classList.add('hidden');
+            syncUnit();
+        }
+
+        function renderAll() {
+            const tbody = document.getElementById('dataTable');
+            tbody.innerHTML = "";
+            let total = 0;
+            let s1 = 0, s2 = 0, s3 = 0;
+
+            // 核心防護：確保進行排序的項目都具有合法的 month 屬性，避免 undefined 報錯
+            const validEntries = entries.filter(e => e && typeof e.month === 'string');
+            const sorted = validEntries.sort((a, b) => {
+                const monthA = a.month || "";
+                const monthB = b.month || "";
+                return monthA.localeCompare(monthB);
+            });
+
+            sorted.forEach((e) => {
+                const itemCo2 = parseFloat(e.co2) || 0;
+                total += itemCo2;
+                
+                if (e.scope === 'Scope 1') s1 += itemCo2;
+                else if (e.scope === 'Scope 2') s2 += itemCo2;
+                else if (e.scope === 'Scope 3') s3 += itemCo2;
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-green-50/50 transition duration-150">
+                        <td class="p-4 text-gray-500 font-bold">${e.month}</td>
+                        <td class="p-4">
+                            <span class="px-2 py-1 rounded-md text-xs font-bold ${
+                                e.scope === 'Scope 1' ? 'bg-red-100 text-red-700' : 
+                                e.scope === 'Scope 2' ? 'bg-yellow-100 text-yellow-800' : 
+                                'bg-blue-100 text-blue-700'
+                            }">${e.scope}</span>
+                        </td>
+                        <td class="p-4 font-black text-green-800">${e.typeName}</td>
+                        <td class="p-4">${e.val.toLocaleString()} ${e.unit}</td>
+                        <td class="p-4 font-black text-green-600">${itemCo2.toLocaleString()}</td>
+                        <td class="p-4 text-center space-x-2">
+                            <button onclick="editEntry('${e.id}')" class="text-amber-600 hover:text-amber-800 font-bold text-sm bg-amber-50 px-2.5 py-1 rounded transition">編輯</button>
+                            <button onclick="deleteEntry('${e.id}')" class="text-red-500 hover:text-red-700 font-bold text-sm bg-red-50 px-2.5 py-1 rounded transition">刪除</button>
+                        </td>
+                    </tr>`;
+            });
+
+            document.getElementById('totalCo2').innerText = total.toLocaleString(undefined, {minimumFractionDigits: 2}) + " kg";
+            document.getElementById('scope1Total').innerText = s1.toLocaleString(undefined, {maximumFractionDigits: 1});
+            document.getElementById('scope2Total').innerText = s2.toLocaleString(undefined, {maximumFractionDigits: 1});
+            document.getElementById('scope3Total').innerText = s3.toLocaleString(undefined, {maximumFractionDigits: 1});
+
+            updateChart(sorted);
+        }
+
+        // 雙軸碳排查趨勢分析圖
+        function updateChart(sortedEntries) {
+            const ctx = document.getElementById('chartCanvas').getContext('2d');
+            
+            // 找出所有月份並排序 (1月 ~ 12月)
+            const months = Array.from({length: 12}, (_, i) => `2026-${(i+1).toString().padStart(2, '0')}`);
+            
+            // 計算各範疇每月的總和
+            const s1Data = months.map(m => sortedEntries.filter(e => e.month === m && e.scope === 'Scope 1').reduce((s,c) => s + (parseFloat(c.co2)||0), 0));
+            const s2Data = months.map(m => sortedEntries.filter(e => e.month === m && e.scope === 'Scope 2').reduce((s,c) => s + (parseFloat(c.co2)||0), 0));
+            const s3Data = months.map(m => sortedEntries.filter(e => e.month === m && e.scope === 'Scope 3').reduce((s,c) => s + (parseFloat(c.co2)||0), 0));
+
+            // 計算累積折線數據
+            let accum = 0;
+            const accumData = months.map(m => {
+                const monthSum = sortedEntries.filter(e => e.month === m).reduce((s,c) => s + (parseFloat(c.co2)||0), 0);
+                accum += monthSum;
+                return accum;
+            });
+
+            if(chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: months.map(l => l.split('-')[1] + '月'),
+                    datasets: [
+                        {
+                            label: '範疇 1 (直接排放-汽柴油)',
+                            data: s1Data,
+                            backgroundColor: '#f87171',
+                            borderRadius: 6,
+                            stack: 'ScopeStack',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: '範疇 2 (能源間接-電力)',
+                            data: s2Data,
+                            backgroundColor: '#fbbf24',
+                            borderRadius: 6,
+                            stack: 'ScopeStack',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: '範疇 3 (其他間接-通勤)',
+                            data: s3Data,
+                            backgroundColor: '#60a5fa',
+                            borderRadius: 6,
+                            stack: 'ScopeStack',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: '年度累計碳足跡 (kg)',
+                            data: accumData,
+                            type: 'line',
+                            borderColor: '#15803d',
+                            borderWidth: 4,
+                            pointBackgroundColor: '#ffffff',
+                            pointBorderColor: '#15803d',
+                            pointRadius: 6,
+                            pointHoverRadius: 8,
+                            tension: 0.35,
+                            yAxisID: 'yAccum'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: { weight: 'bold', size: 11 },
+                                boxWidth: 15
+                            }
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: 'rgba(20, 83, 45, 0.95)',
+                            titleFont: { weight: 'bold' },
+                            padding: 12,
+                            borderRadius: 16
+                        }
+                    },
+                    scales: { 
+                        x: {
+                            stacked: true,
+                            grid: { display: false }
+                        },
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            stacked: true,
+                            title: { display: true, text: '月度排放量 (kgCO₂e)', font: { weight: 'bold' } },
+                            grid: { color: '#ecfccb' }
+                        },
+                        yAccum: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            title: { display: true, text: '年累積量 (kgCO₂e)', font: { weight: 'bold' } },
+                            grid: { drawOnChartArea: false } // 不重疊左側 y 軸線
+                        }
+                    }
+                }
+            });
+        }
+
+        function plantFlower() {
+            const flower = document.createElement('div');
+            flower.className = 'planted-flower';
+            flower.innerText = ['🌻', '🌷', '🌼', '🌸'][Math.floor(Math.random()*4)];
+            flower.style.left = Math.random() * 80 + 10 + '%';
+            flower.style.top = Math.random() * 60 + 20 + '%';
+            document.body.appendChild(flower);
+            setTimeout(() => flower.remove(), 3000);
+        }
+
+        function showLoader(s, text = "資料同步中...") { 
+            const loader = document.getElementById('loader');
+            const loaderText = document.getElementById('loaderText');
+            if (loader) {
+                loader.style.display = s ? 'flex' : 'none';
+                if(text) loaderText.innerText = text;
+            }
+        }
+        window.onload = init;
+    </script>
+</body>
+</html>
